@@ -1,0 +1,63 @@
+Card,Environment,Description,ServiceName,Region,LocationLike,ProductLike,SkuLike,MeterLike,PriceType,Term,Basis,Quantity,FreeUnits,MeterId,Notes
+P01,Production,Front Door Premium base fee,Azure Front Door Service,,,*Front Door*,Premium,*Base*,,,Count,1,,,Global profile
+P01,Production,Front Door Premium requests,Azure Front Door Service,,Zone 1*,*Front Door*,Premium,*Request*,,,Usage,5000000,,,5m requests/month
+P01,Production,Front Door Premium data out edge to client,Azure Front Door Service,,Zone 1*,*Front Door*,Premium,*Out*,,,Usage,250,,,GB
+P01,Production,Front Door Premium data in origin to edge,Azure Front Door Service,,Zone 1*,*Front Door*,Premium,*In*,,,Usage,250,,,GB - pattern is loose; check with -Discover
+P02,Production,Private endpoints UK South,Virtual Network,uksouth,,*Private Link*,,Standard Private Endpoint,,,Count,6,,,
+P03,Production,Private endpoints UK West,Virtual Network,ukwest,,*Private Link*,,Standard Private Endpoint,,,Count,6,,,
+P04,Production,App Service Portals & API UK South (ZR),Azure App Service,uksouth,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,3,,,
+P05,Production,App Service Verification UK South (ZR),Azure App Service,uksouth,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,3,,,
+P06,Production,App Service Jobs UK South (ZR),Azure App Service,uksouth,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,2,,,
+P07,Production,App Service Portals & API UK West,Azure App Service,ukwest,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,1,,,
+P08,Production,App Service Verification UK West,Azure App Service,ukwest,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,2,,,
+P09,Production,App Service Jobs UK West,Azure App Service,ukwest,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,1,,,
+P10,Production,SQL BC Gen5 compute UK South,SQL Database,uksouth,,*Single*Business Critical - Compute Gen5,,*vCore*,,,Count,2,,,vCores
+P10,Production,SQL BC licence UK South,SQL Database,,,*Business Critical - SQL License*,,*vCore*,,,Count,2,,,Licence meter is global (no region) - first pull is slow; delete row for Azure Hybrid Benefit
+P10,Production,SQL BC storage UK South,SQL Database,uksouth,,*Business Critical - Storage*,,*Data Stored*,,,Usage,64,,,GB max data size
+P11,Production,SQL BC Gen5 compute UK West,SQL Database,ukwest,,*Single*Business Critical - Compute Gen5,,*vCore*,,,Count,2,,,
+P11,Production,SQL BC licence UK West,SQL Database,,,*Business Critical - SQL License*,,*vCore*,,,Count,2,,,Delete row if secondary becomes a licence-free standby replica
+P11,Production,SQL BC storage UK West,SQL Database,ukwest,,*Business Critical - Storage*,,*Data Stored*,,,Usage,64,,,
+P12,Production,Blob documents RA-GZRS capacity,Storage,uksouth,,General Block Blob v2,Hot RA-GZRS,*Data Stored,,,Usage,300,,,GB
+P12,Production,Blob documents write operations,Storage,uksouth,,General Block Blob v2,Hot RA-GZRS,*Write Operations,,,Usage,333333,,,~20 writes x 16.7k certs/month
+P12,Production,Blob documents read operations,Storage,uksouth,,General Block Blob v2,Hot RA-GZRS,*Read Operations,,,Usage,833333,,,~50 reads x 16.7k certs/month
+P12,Production,Blob geo-replication data transfer,Storage,uksouth,,*Geo*Replication*,,*Data Transfer*,,,Usage,12,,,Not in customer quote - assumed ~12 GB/month new data; check with -Discover
+P13,Production,Blob audit log RA-GZRS capacity,Storage,uksouth,,General Block Blob v2,Hot RA-GZRS,*Data Stored,,,Usage,50,,,GB
+P14,Production,Key Vault advanced HSM keys UK South,Key Vault,uksouth,,*Key Vault*,Premium,*Advanced*,,,Count,2,,,
+P14,Production,Key Vault RSA 2048 HSM keys UK South,Key Vault,uksouth,,*Key Vault*,Premium,*HSM*2048*,,,Count,4,,,
+P14,Production,Key Vault operations UK South,Key Vault,uksouth,,*Key Vault*,Premium,Operations,,,Usage,1500000,,,
+P15,Production,Key Vault advanced HSM keys UK West,Key Vault,ukwest,,*Key Vault*,Premium,*Advanced*,,,Count,2,,,
+P15,Production,Key Vault RSA 2048 HSM keys UK West,Key Vault,ukwest,,*Key Vault*,Premium,*HSM*2048*,,,Count,4,,,
+P15,Production,Key Vault operations UK West,Key Vault,ukwest,,*Key Vault*,Premium,Operations,,,Usage,1500000,,,
+P16,Production,Defender for App Service,Microsoft Defender for Cloud,uksouth,,*App Service*,,,,,Count,12,,,Instances across both regions
+P16,Production,Defender for Azure SQL,Microsoft Defender for Cloud,uksouth,,*SQL*,,,,,Count,2,,,Servers - pattern is loose; check with -Discover
+P16,Production,Defender for Storage,Microsoft Defender for Cloud,uksouth,,*Storage*,,,,,Count,3,,,Accounts; excludes malware scanning
+P16,Production,Defender for Key Vault,Microsoft Defender for Cloud,uksouth,,*Key Vault*,,,,,Count,2,,,
+P16,Production,Defender for Resource Manager,Microsoft Defender for Cloud,uksouth,,*Resource Manager*,,,,,Count,1,,,Subscriptions
+P17,Production,Entra External ID MAU,Microsoft Entra ID,,,*External ID*,,*MAU*,,,Usage,25000,50000,,First 50k MAU free - expect 0; service name unverified
+P18,Production,ACS email sent,Azure Communication Services,,,*Email*,,*Email*,,,Usage,66833,,,Customer noted ACS email not returned in GBP - may show NO MATCH
+P18,Production,ACS email data transferred,Azure Communication Services,,,*Email*,,*Data*,,,Usage,3342,,,MB
+P19,Production,Log Analytics ingestion,Log Analytics,uksouth,,*,,*Analytics*Ingestion*,,,Usage,91.2,5,,3 GB/day x 30.4; 5 GB free per billing account
+P19,Production,Log Analytics retention 31-90 days,Log Analytics,uksouth,,*,,*Retention*,,,Usage,177,,,GB-months (customer approximation)
+P20,Production,App Insights standard availability tests,Application Insights,uksouth,,*,,*Standard*Test*,,,Usage,350400,,,4 tests x 2 locations x 60/hr x 730; use 70080 for every 5 min
+T01,Test,Front Door Premium base fee,Azure Front Door Service,,,*Front Door*,Premium,*Base*,,,Count,1,,,
+T02,Test,Private endpoints,Virtual Network,uksouth,,*Private Link*,,Standard Private Endpoint,,,Count,6,,,
+T03,Test,App Service P1v3 Linux (3 plans x 1),Azure App Service,uksouth,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,3,,,
+T04,Test,SQL GP Gen5 compute,SQL Database,uksouth,,*Single*General Purpose - Compute Gen5,,*vCore*,,,Count,2,,,
+T04,Test,SQL GP licence,SQL Database,,,*General Purpose - SQL License*,,*vCore*,,,Count,2,,,Delete row for Dev/Test offer or AHB
+T04,Test,SQL GP storage,SQL Database,uksouth,,*General Purpose - Storage*,,*Data Stored*,,,Usage,64,,,
+T05,Test,Blob LRS capacity,Storage,uksouth,,General Block Blob v2,Hot LRS,*Data Stored,,,Usage,50,,,
+T06,Test,Key Vault advanced HSM keys,Key Vault,uksouth,,*Key Vault*,Premium,*Advanced*,,,Count,2,,,
+T06,Test,Key Vault RSA 2048 HSM keys,Key Vault,uksouth,,*Key Vault*,Premium,*HSM*2048*,,,Count,4,,,
+T07,Test,Defender for App Service,Microsoft Defender for Cloud,uksouth,,*App Service*,,,,,Count,3,,,
+T07,Test,Defender for Azure SQL,Microsoft Defender for Cloud,uksouth,,*SQL*,,,,,Count,1,,,
+T07,Test,Defender for Storage,Microsoft Defender for Cloud,uksouth,,*Storage*,,,,,Count,2,,,
+T08,Test,Log Analytics ingestion,Log Analytics,uksouth,,*,,*Analytics*Ingestion*,,,Usage,30.4,,,1 GB/day
+D01,Development,Front Door Standard base fee,Azure Front Door Service,,,*Front Door*,Standard,*Base*,,,Count,1,,,
+D02,Development,App Service P1v3 Linux,Azure App Service,uksouth,,*Premium v3 Plan*Linux*,P1 v3,*P1 v3*,,,Count,1,,,
+D03,Development,SQL GP Gen5 compute,SQL Database,uksouth,,*Single*General Purpose - Compute Gen5,,*vCore*,,,Count,2,,,
+D03,Development,SQL GP licence,SQL Database,,,*General Purpose - SQL License*,,*vCore*,,,Count,2,,,Delete row for Dev/Test offer or AHB
+D03,Development,SQL GP storage,SQL Database,uksouth,,*General Purpose - Storage*,,*Data Stored*,,,Usage,32,,,
+D04,Development,Blob LRS capacity,Storage,uksouth,,General Block Blob v2,Hot LRS,*Data Stored,,,Usage,20,,,
+D05,Development,Key Vault advanced HSM keys,Key Vault,uksouth,,*Key Vault*,Premium,*Advanced*,,,Count,2,,,
+D05,Development,Key Vault RSA 2048 HSM keys,Key Vault,uksouth,,*Key Vault*,Premium,*HSM*2048*,,,Count,4,,,
+D06,Development,Log Analytics ingestion,Log Analytics,uksouth,,*,,*Analytics*Ingestion*,,,Usage,15.2,,,0.5 GB/day

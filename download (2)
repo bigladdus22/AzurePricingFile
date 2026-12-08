@@ -1,0 +1,8 @@
+node_modules/
+api/local.settings.json
+.vscode/
+.DS_Store
+Thumbs.db
+# outputs from the PowerShell tool
+tools/price-estimate-*.csv
+tools/meter-discovery-*.csv

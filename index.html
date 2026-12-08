@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure Retail Price Estimator</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root { --ink:#1b2430; --muted:#5b6675; --line:#dde3ea; --bg:#f6f8fa; --accent:#0b5cad; --ok:#1e7a46; --warn:#b26a00; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:18px 28px; display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header span { color:var(--muted); font-size:13px; }
+  header a { margin-left:auto; color:var(--muted); font-size:13px; }
+  main { max-width:1280px; margin:0 auto; padding:24px 28px 60px; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px 20px; margin-bottom:18px; }
+  .controls { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-end; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); font-weight:600; }
+  input[type=number], select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; min-width:110px; }
+  .drop { flex:1 1 320px; border:2px dashed #b9c4d0; border-radius:8px; padding:16px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop.over { border-color:var(--accent); background:#eef5fd; }
+  .drop strong { color:var(--ink); }
+  button { font:inherit; font-weight:600; padding:8px 16px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  #log { font:12px/1.5 Consolas, monospace; color:var(--muted); white-space:pre-wrap; max-height:120px; overflow:auto; margin-top:12px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  .card .k { font-size:12px; color:var(--muted); font-weight:600; }
+  .card .v { font-size:22px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; font-size:12px; color:var(--muted); border-bottom:2px solid var(--line); padding:8px 6px; position:sticky; top:0; background:#fff; }
+  td { border-bottom:1px solid var(--line); padding:7px 6px; vertical-align:top; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr.env td { background:#eef2f6; font-weight:700; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; padding:2px 7px; border-radius:10px; white-space:nowrap; }
+  .b-ok { background:#e3f4ea; color:var(--ok); } .b-multi { background:#fff3dc; color:var(--warn); } .b-none { background:#fde8e6; color:var(--bad); }
+  .meter { color:var(--muted); font-size:12px; }
+  .note { font-size:12px; color:var(--muted); margin:10px 0 0; }
+  .toolbar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  .toolbar .grow { flex:1; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Azure Retail Price Estimator</h1>
+  <span>Prices a component list against the Microsoft Retail Prices API</span>
+  <a href="/.auth/logout">Sign out</a>
+</header>
+<main>
+  <section class="panel">
+    <div class="controls">
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload components file">
+        <strong>Drop a components CSV or XLSX here</strong> or click to choose<br>
+        <span id="fileName">No file loaded</span>
+        <input type="file" id="file" accept=".csv,.xlsx" class="hidden">
+      </div>
+      <label>Currency
+        <select id="currency">
+          <option>GBP</option><option>USD</option><option>EUR</option><option>AUD</option><option>CAD</option>
+          <option>CHF</option><option>DKK</option><option>NOK</option><option>SEK</option><option>NZD</option>
+        </select>
+      </label>
+      <label>Hours / month <input type="number" id="hours" value="730" min="1" step="1"></label>
+      <label>Days / month <input type="number" id="days" value="30.4" min="1" step="0.1"></label>
+      <button id="run" disabled>Price it</button>
+      <button id="template" class="secondary">Download template</button>
+    </div>
+    <div id="log" aria-live="polite"></div>
+  </section>
+
+  <section id="results" class="hidden">
+    <div class="cards" id="cards"></div>
+    <div class="panel" style="margin-top:18px">
+      <div class="toolbar">
+        <strong class="grow" id="statusLine"></strong>
+        <button id="export">Export to Excel</button>
+      </div>
+      <div style="overflow:auto; max-height:70vh">
+        <table>
+          <thead><tr>
+            <th>Card</th><th>Description</th><th>Status</th><th>Meter matched</th><th>Unit</th>
+            <th class="num">Unit price</th><th class="num">Billable units</th><th class="num">Monthly</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <p class="note">Retail list prices from prices.azure.com. Microsoft prices Azure in USD; other currencies are published as a reference. Customer prices under EA, MCA or CSP differ. Check every NO MATCH or MULTIPLE row before using the totals.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let rows = [], results = [], meta = {};
+
+  // ---------- helpers (same rules as Get-AzurePriceEstimate.ps1) ----------
+  const like = (value, pattern) => {
+    if (!pattern) return true;
+    const re = '^' + String(pattern).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
+    return new RegExp(re, 'i').test(value || '');
+  };
+  const unitSize = (uom) => {
+    const m = /^\s*([\d.]+)\s*([KkMm]?)/.exec(uom || '');
+    if (!m) return 1;
+    let n = parseFloat(m[1]);
+    if (m[2].toUpperCase() === 'K') n *= 1e3;
+    if (m[2].toUpperCase() === 'M') n *= 1e6;
+    return n;
+  };
+  const tieredCost = (tiers, units) => {
+    const s = [...tiers].sort((a, b) => a.tierMinimumUnits - b.tierMinimumUnits);
+    let cost = 0;
+    s.forEach((t, i) => {
+      const lo = +t.tierMinimumUnits, hi = i + 1 < s.length ? +s[i + 1].tierMinimumUnits : Infinity;
+      if (units > lo) cost += (Math.min(units, hi) - lo) * +t.retailPrice;
+    });
+    return cost;
+  };
+  const fmt = (n, cur) => n == null ? '' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(n);
+  const num = (n, d = 4) => n == null ? '' : new Intl.NumberFormat('en-GB', { maximumFractionDigits: d }).format(n);
+  const log = (msg) => { $('log').textContent += msg + '\n'; $('log').scrollTop = 1e9; };
+  const val = (r, k) => String(r[k] ?? '').trim();
+
+  // ---------- file loading ----------
+  const loadFile = async (file) => {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
+    rows = data.filter((r) => val(r, 'Card'));
+    const required = ['Card', 'Environment', 'Description', 'ServiceName', 'Basis', 'Quantity'];
+    const missing = required.filter((k) => !(k in (data[0] || {})));
+    $('log').textContent = '';
+    if (missing.length) { log('Missing column(s): ' + missing.join(', ') + '. Use the template layout.'); $('run').disabled = true; return; }
+    $('fileName').textContent = `${file.name} - ${rows.length} rows`;
+    log(`Loaded ${rows.length} component rows.`);
+    $('run').disabled = rows.length === 0;
+  };
+  const drop = $('drop');
+  drop.addEventListener('click', () => $('file').click());
+  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') $('file').click(); });
+  $('file').addEventListener('change', (e) => e.target.files[0] && loadFile(e.target.files[0]));
+  ['dragover', 'dragenter'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); e.dataTransfer.files[0] && loadFile(e.dataTransfer.files[0]); });
+  $('template').addEventListener('click', () => { location.href = '/sample/components-template.csv'; });
+
+  // ---------- pricing ----------
+  const fetchMeters = async (service, region, priceType, currency) => {
+    const q = new URLSearchParams({ service, region, priceType, currency });
+    const res = await fetch('/api/prices?' + q.toString(), { credentials: 'same-origin' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    if (body.truncated) log(`Warning: ${service} ${region || '(all regions)'} was truncated at ${body.count} meters.`);
+    return body;
+  };
+
+  const priceAll = async () => {
+    $('run').disabled = true; $('log').textContent = '';
+    const currency = $('currency').value, hours = +$('hours').value || 730, days = +$('days').value || 30.4;
+    const groups = new Map();
+    rows.forEach((r) => {
+      const pt = val(r, 'PriceType') || 'Consumption';
+      groups.set([val(r, 'ServiceName'), val(r, 'Region').toLowerCase(), pt].join('|'), null);
+    });
+    log(`Fetching ${groups.size} service/region sets in ${currency}...`);
+    const keys = [...groups.keys()];
+    let retrieved = null;
+    // three requests at a time keeps the proxy and the public API comfortable
+    for (let i = 0; i < keys.length; i += 3) {
+      await Promise.all(keys.slice(i, i + 3).map(async (k) => {
+        const [s, r, p] = k.split('|');
+        try {
+          const b = await fetchMeters(s, r, p, currency);
+          groups.set(k, b.items); retrieved = retrieved || b.retrieved;
+          log(`  ${s} ${r || '(no region)'} ${p}: ${b.count} meters`);
+        } catch (e) { groups.set(k, []); log(`  ${s} ${r || '(no region)'}: ERROR ${e.message}`); }
+      }));
+    }
+
+    results = rows.map((c) => {
+      const pt = val(c, 'PriceType') || 'Consumption';
+      let all = groups.get([val(c, 'ServiceName'), val(c, 'Region').toLowerCase(), pt].join('|')) || [];
+      let match = val(c, 'MeterId')
+        ? all.filter((m) => m.meterId === val(c, 'MeterId'))
+        : all.filter((m) => like(m.productName, val(c, 'ProductLike')) && like(m.skuName, val(c, 'SkuLike'))
+            && like(m.meterName, val(c, 'MeterLike')) && like(m.location, val(c, 'LocationLike')));
+      if (pt === 'Reservation' && val(c, 'Term')) match = match.filter((m) => m.reservationTerm === val(c, 'Term'));
+      if (match.some((m) => m.isPrimaryMeterRegion)) match = match.filter((m) => m.isPrimaryMeterRegion);
+      const ids = [...new Set(match.map((m) => m.meterId))];
+      const status = ids.length === 0 ? 'NO MATCH' : ids.length > 1 ? `MULTIPLE (${ids.length})` : 'OK';
+      const qty = parseFloat(String(val(c, 'Quantity')).replace(/,/g, '')) || 0;
+      const free = parseFloat(val(c, 'FreeUnits')) || 0;
+      let m0 = null, monthly = null, units = null;
+      if (ids.length) {
+        const tiers = match.filter((m) => m.meterId === ids[0]);
+        m0 = [...tiers].sort((a, b) => a.tierMinimumUnits - b.tierMinimumUnits)[0];
+        if (pt === 'Reservation') {
+          const months = /^3/.test(m0.reservationTerm) ? 36 : /^5/.test(m0.reservationTerm) ? 60 : 12;
+          units = qty; monthly = qty * m0.retailPrice / months;
+        } else {
+          let base = qty;
+          if (val(c, 'Basis') === 'Count') base = /Hour/i.test(m0.unitOfMeasure) ? qty * hours : /Day/i.test(m0.unitOfMeasure) ? qty * days : qty;
+          base = Math.max(0, base - free);
+          units = base / unitSize(m0.unitOfMeasure);
+          monthly = tieredCost(tiers, units);
+        }
+      }
+      return {
+        Card: val(c, 'Card'), Environment: val(c, 'Environment') || 'Unassigned', Description: val(c, 'Description'),
+        Status: status, ServiceName: val(c, 'ServiceName'), Region: m0 ? m0.armRegionName : val(c, 'Region'),
+        ProductName: m0?.productName ?? '', SkuName: m0?.skuName ?? '', MeterName: m0?.meterName ?? '', MeterId: m0?.meterId ?? '',
+        UnitOfMeasure: m0?.unitOfMeasure ?? '', UnitPrice: m0 ? +m0.retailPrice : null, Quantity: qty, Basis: val(c, 'Basis'),
+        FreeUnits: free, BillableUnits: units, Monthly: monthly == null ? null : Math.round(monthly * 100) / 100,
+        PriceType: pt, Notes: val(c, 'Notes')
+      };
+    });
+    meta = { currency, hours, days, retrieved: retrieved || new Date().toISOString(), file: $('fileName').textContent };
+    render(); $('run').disabled = false;
+  };
+
+  // ---------- render ----------
+  const render = () => {
+    const cur = meta.currency, envs = [...new Set(results.map((r) => r.Environment))];
+    const tot = (list) => list.reduce((s, r) => s + (r.Monthly || 0), 0);
+    const grand = tot(results), issues = results.filter((r) => r.Status !== 'OK').length;
+    $('cards').innerHTML = '';
+    const card = (k, v) => { const d = document.createElement('div'); d.className = 'card'; d.innerHTML = '<div class="k"></div><div class="v"></div>'; d.children[0].textContent = k; d.children[1].textContent = v; $('cards').appendChild(d); };
+    envs.forEach((e) => card(e + ' / month', fmt(tot(results.filter((r) => r.Environment === e)), cur)));
+    card('Total / month', fmt(grand, cur)); card('Total / year', fmt(grand * 12, cur));
+    $('statusLine').textContent = issues ? `${issues} row(s) need checking - totals exclude unmatched rows` : 'All rows matched one meter';
+    $('statusLine').style.color = issues ? 'var(--bad)' : 'var(--ok)';
+    const tb = $('tbody'); tb.innerHTML = '';
+    envs.forEach((e) => {
+      const h = tb.insertRow(); h.className = 'env';
+      const c1 = h.insertCell(); c1.colSpan = 7; c1.textContent = e;
+      const c2 = h.insertCell(); c2.className = 'num'; c2.textContent = fmt(tot(results.filter((r) => r.Environment === e)), cur);
+      results.filter((r) => r.Environment === e).forEach((r) => {
+        const tr = tb.insertRow();
+        const cell = (t, cls) => { const td = tr.insertCell(); if (cls) td.className = cls; td.textContent = t; return td; };
+        cell(r.Card); cell(r.Description);
+        const st = tr.insertCell(); const b = document.createElement('span');
+        b.className = 'badge ' + (r.Status === 'OK' ? 'b-ok' : r.Status === 'NO MATCH' ? 'b-none' : 'b-multi'); b.textContent = r.Status; st.appendChild(b);
+        const mt = tr.insertCell(); mt.textContent = r.MeterName || '-';
+        if (r.ProductName) { const s = document.createElement('div'); s.className = 'meter'; s.textContent = `${r.ProductName} · ${r.SkuName} · ${r.Region || 'global'}`; mt.appendChild(s); }
+        cell(r.UnitOfMeasure); cell(r.UnitPrice == null ? '' : num(r.UnitPrice, 5), 'num');
+        cell(num(r.BillableUnits, 2), 'num'); cell(fmt(r.Monthly, cur), 'num');
+      });
+    });
+    $('results').classList.remove('hidden');
+  };
+
+  // ---------- Excel export ----------
+  $('export').addEventListener('click', () => {
+    const wb = XLSX.utils.book_new();
+    const cols = ['Card', 'Environment', 'Description', 'Status', 'ServiceName', 'Region', 'ProductName', 'SkuName', 'MeterName', 'MeterId',
+      'PriceType', 'UnitOfMeasure', 'UnitPrice', 'Basis', 'Quantity', 'FreeUnits', 'BillableUnits', 'Monthly', 'Notes'];
+    const est = XLSX.utils.json_to_sheet(results.map((r) => Object.fromEntries(cols.map((k) => [k, r[k]]))), { header: cols });
+    est['!cols'] = cols.map((k) => ({ wch: ['Description', 'ProductName', 'MeterName', 'Notes'].includes(k) ? 34 : k === 'MeterId' ? 38 : 13 }));
+    est['!autofilter'] = { ref: est['!ref'] };
+    XLSX.utils.book_append_sheet(wb, est, 'Estimate');
+
+    const n = results.length + 1, envs = [...new Set(results.map((r) => r.Environment))];
+    const aoa = [[`Monthly (${meta.currency})`, 'Monthly', 'Annual']];
+    envs.forEach((e) => aoa.push([e, null, null]));
+    const sum = XLSX.utils.aoa_to_sheet(aoa);
+    envs.forEach((e, i) => {
+      const row = i + 2, v = results.filter((r) => r.Environment === e).reduce((s, r) => s + (r.Monthly || 0), 0);
+      sum[`B${row}`] = { t: 'n', f: `SUMIFS(Estimate!$R$2:$R$${n},Estimate!$B$2:$B$${n},A${row})`, v, z: '#,##0.00' };
+      sum[`C${row}`] = { t: 'n', f: `B${row}*12`, v: v * 12, z: '#,##0.00' };
+    });
+    const tr = envs.length + 2, g = results.reduce((s, r) => s + (r.Monthly || 0), 0);
+    sum[`A${tr}`] = { t: 's', v: 'Total' };
+    sum[`B${tr}`] = { t: 'n', f: `SUM(B2:B${tr - 1})`, v: g, z: '#,##0.00' };
+    sum[`C${tr}`] = { t: 'n', f: `B${tr}*12`, v: g * 12, z: '#,##0.00' };
+    sum['!ref'] = `A1:C${tr}`; sum['!cols'] = [{ wch: 28 }, { wch: 14 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, sum, 'Summary');
+
+    const about = XLSX.utils.aoa_to_sheet([
+      ['Source', 'Azure Retail Prices API (https://prices.azure.com/api/retail/prices), via this app'],
+      ['Retrieved', meta.retrieved], ['Currency', meta.currency], ['Components file', meta.file],
+      ['Hours per month', meta.hours], ['Days per month', meta.days],
+      ['Price basis', 'Retail list prices without discount. Microsoft prices Azure in USD; other currencies are a reference.'],
+      ['Not included', 'EA, MCA or CSP discounts, VAT, support plans, and any meter marked NO MATCH (excluded from totals).'],
+      ['Rows needing review', results.filter((r) => r.Status !== 'OK').length]
+    ]);
+    about['!cols'] = [{ wch: 22 }, { wch: 100 }];
+    XLSX.utils.book_append_sheet(wb, about, 'About');
+    XLSX.writeFile(wb, `Azure-price-estimate-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  });
+
+  $('run').addEventListener('click', () => priceAll().catch((e) => { log('Failed: ' + e.message); $('run').disabled = false; }));
+})();
+</script>
+</body>
+</html>
