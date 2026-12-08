@@ -39,7 +39,8 @@ app.http('prices', {
     if (hit && Date.now() - hit.at < TTL_MS) return { jsonBody: hit.body };
 
     const filters = [`serviceName eq '${service.replace(/'/g, "''")}'`, `priceType eq '${priceType}'`];
-    if (region) filters.push(`armRegionName eq '${region}'`);
+    // Some meters (Private Link, SQL licences) are listed under armRegionName 'Global'
+    if (region) filters.push(`armRegionName eq '${region === 'global' ? 'Global' : region}'`);
     let url = `${API}?currencyCode='${currency}'&$filter=${encodeURIComponent(filters.join(' and '))}`;
 
     const items = [];

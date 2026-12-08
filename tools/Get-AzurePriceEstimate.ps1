@@ -164,7 +164,15 @@ foreach ($c in $rows) {
     $free = if ($c.FreeUnits) { [double]$c.FreeUnits } else { 0 }
     $monthly = $null; $unitPrice = $null; $uom = $null; $units = $null; $m0 = $null
 
-    if ($meterIds.Count -gt 0) {
+    if ($meterIds.Count -eq 0 -and $c.ManualUnitPrice) {
+        # Meter not in the API: price per Quantity unit from the CSV
+        $status = 'MANUAL PRICE'
+        $unitPrice = [double]$c.ManualUnitPrice
+        $uom = 'manual (per Quantity unit)'
+        $units = [math]::Max(0, $qty - $free)
+        $monthly = $units * $unitPrice
+    }
+    elseif ($meterIds.Count -gt 0) {
         $tiers = @($match | Where-Object { $_.meterId -eq $meterIds[0] })
         $m0  = $tiers | Sort-Object { [double]$_.tierMinimumUnits } | Select-Object -First 1
         $uom = $m0.unitOfMeasure
@@ -209,7 +217,7 @@ if ($Discover) {
     return
 }
 
-$problems = @($results | Where-Object { $_.Status -ne 'OK' })
+$problems = @($results | Where-Object { $_.Status -ne 'OK' -and $_.Status -ne 'MANUAL PRICE' })
 if ($problems.Count) {
     Write-Warning "$($problems.Count) row(s) need attention (run with -Discover to fix patterns):"
     $problems | Format-Table Card, Description, Status -AutoSize | Out-Host

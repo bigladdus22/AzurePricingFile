@@ -91,6 +91,9 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | Basis | `Count` = resources running all month (scaled by the meter's hour/day/month unit). `Usage` = quantity in the meter's base unit (GB, operations...). |
 | Quantity, FreeUnits | Amount, and any free allowance to subtract. |
 | MeterId | Optional. Pins the row to one meter and ignores the patterns. |
+| ManualUnitPrice | Optional fallback for meters the API doesn't list (e.g. ACS email in GBP). Used only when no meter matches: Monthly = (Quantity − FreeUnits) × price. Shown as **MANUAL PRICE**. |
+
+Region tip: Private Link and SQL licence meters are listed under region `Global`, not a UK region.
 
 ## Caveats
 
