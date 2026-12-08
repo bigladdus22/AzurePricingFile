@@ -63,7 +63,7 @@ Open http://localhost:4280 (the emulator shows a fake sign-in page).
 ## Using the web app
 
 1. Download the template, edit rows in Excel, save as CSV (or keep .xlsx).
-2. Drop the file on the page, pick a currency, press **Price it**.
+2. Drop the file on the page, pick a currency, set **PAYG discount %** if the customer has one (0 = list price), press **Price it**. Changing the discount updates the totals straight away.
 3. Fix any **NO MATCH** / **MULTIPLE** rows: tighten the patterns, or run the
    PowerShell tool with `-Discover` and paste the right `meterId` into the row.
 4. **Export to Excel** gives Estimate, Summary (live formulas) and About sheets.
@@ -91,6 +91,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 | Basis | `Count` = resources running all month (scaled by the meter's hour/day/month unit). `Usage` = quantity in the meter's base unit (GB, operations...). |
 | Quantity, FreeUnits | Amount, and any free allowance to subtract. |
 | MeterId | Optional. Pins the row to one meter and ignores the patterns. |
+| DiscountEligible | Optional. `Yes` / `No` to force a row in or out of the PAYG discount. Blank = PAYG rows (Consumption, DevTestConsumption) are eligible, reservations are not. |
 | ManualUnitPrice | Optional fallback for meters the API doesn't list (e.g. ACS email in GBP). Used only when no meter matches: Monthly = (Quantity − FreeUnits) × price. Shown as **MANUAL PRICE**. |
 
 Region tip: Private Link and SQL licence meters are listed under region `Global`, not a UK region.

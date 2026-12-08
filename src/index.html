@@ -66,6 +66,8 @@
       </label>
       <label>Hours / month <input type="number" id="hours" value="730" min="1" step="1"></label>
       <label>Days / month <input type="number" id="days" value="30.4" min="1" step="0.1"></label>
+      <label title="Discount off retail list, applied to PAYG rows (Consumption / DevTest) unless the CSV marks DiscountEligible = No">PAYG discount %
+        <input type="number" id="discount" value="0" min="0" max="100" step="0.5"></label>
       <button id="run" disabled>Price it</button>
       <button id="template" class="secondary">Download template</button>
     </div>
@@ -83,7 +85,7 @@
         <table>
           <thead><tr>
             <th>Card</th><th>Description</th><th>Status</th><th>Meter matched</th><th>Unit</th>
-            <th class="num">Unit price</th><th class="num">Billable units</th><th class="num">Monthly</th>
+            <th class="num">Unit price</th><th class="num">Billable units</th><th class="num">Monthly (list)</th><th class="num">Net</th>
           </tr></thead>
           <tbody id="tbody"></tbody>
         </table>
@@ -128,7 +130,16 @@
 
   // ---------- file loading ----------
   const COLUMNS = ['Card', 'Environment', 'Description', 'ServiceName', 'Region', 'LocationLike', 'ProductLike', 'SkuLike',
-    'MeterLike', 'PriceType', 'Term', 'Basis', 'Quantity', 'FreeUnits', 'MeterId', 'Notes', 'ManualUnitPrice'];
+    'MeterLike', 'PriceType', 'Term', 'Basis', 'Quantity', 'FreeUnits', 'MeterId', 'Notes', 'ManualUnitPrice', 'DiscountEligible'];
+  // Discount applies to PAYG rows unless the CSV says DiscountEligible = No (or Yes to force it on)
+  const discountRate = () => Math.min(100, Math.max(0, parseFloat($('discount').value) || 0)) / 100;
+  const isEligible = (pt, flag) => {
+    const f = String(flag || '').trim().toLowerCase();
+    if (['no', 'n', 'false', '0'].includes(f)) return false;
+    if (['yes', 'y', 'true', '1'].includes(f)) return true;
+    return pt === 'Consumption' || pt === 'DevTestConsumption';
+  };
+  const netOf = (r) => r.Monthly == null ? null : r.Monthly * (1 - (r.DiscountEligible === 'Yes' ? discountRate() : 0));
   const REQUIRED = ['Card', 'Environment', 'Description', 'ServiceName', 'Basis', 'Quantity'];
   const norm = (s) => String(s ?? '').replace(/^﻿/, '').replace(/\s+/g, '').toLowerCase();
   const CANON = Object.fromEntries(COLUMNS.map((c) => [norm(c), c]));
@@ -256,7 +267,10 @@
         UnitOfMeasure: manualUsed ? 'manual (per Quantity unit)' : m0?.unitOfMeasure ?? '',
         UnitPrice: manualUsed ? manual : m0 ? +m0.retailPrice : null, Quantity: qty, Basis: val(c, 'Basis'),
         FreeUnits: free, BillableUnits: units, Monthly: monthly == null ? null : Math.round(monthly * 100) / 100,
-        PriceType: pt, Notes: val(c, 'Notes')
+        PriceType: pt, Notes: val(c, 'Notes'),
+        DiscountEligible: isEligible(pt, val(c, 'DiscountEligible')) ? 'Yes' : 'No',
+        Review: status.startsWith('MULTIPLE') ? 'Check meter: more than one matched, first used'
+          : status === 'NO MATCH' ? 'No meter matched' : status === 'MANUAL PRICE' ? 'Manual price from CSV (not from API)' : ''
       };
     });
     meta = { currency, hours, days, retrieved: retrieved || new Date().toISOString(), file: $('fileName').textContent };
@@ -267,13 +281,16 @@
   const render = () => {
     const cur = meta.currency, envs = [...new Set(results.map((r) => r.Environment))];
     const tot = (list) => list.reduce((s, r) => s + (r.Monthly || 0), 0);
-    const grand = tot(results);
+    const totNet = (list) => list.reduce((s, r) => s + (netOf(r) || 0), 0);
+    const grand = tot(results), grandNet = totNet(results), disc = discountRate();
     const issues = results.filter((r) => r.Status !== 'OK' && r.Status !== 'MANUAL PRICE').length;
     const manualRows = results.filter((r) => r.Status === 'MANUAL PRICE').length;
     $('cards').innerHTML = '';
     const card = (k, v) => { const d = document.createElement('div'); d.className = 'card'; d.innerHTML = '<div class="k"></div><div class="v"></div>'; d.children[0].textContent = k; d.children[1].textContent = v; $('cards').appendChild(d); };
-    envs.forEach((e) => card(e + ' / month', fmt(tot(results.filter((r) => r.Environment === e)), cur)));
-    card('Total / month', fmt(grand, cur)); card('Total / year', fmt(grand * 12, cur));
+    const pick = disc ? totNet : tot, tag = disc ? ` (net of ${+(disc * 100).toFixed(2)}%)` : '';
+    envs.forEach((e) => card(e + ' / month' + tag, fmt(pick(results.filter((r) => r.Environment === e)), cur)));
+    card('Total / month' + tag, fmt(disc ? grandNet : grand, cur)); card('Total / year' + tag, fmt((disc ? grandNet : grand) * 12, cur));
+    if (disc) { card('List price / year', fmt(grand * 12, cur)); card('Discount saving / year', fmt((grand - grandNet) * 12, cur)); }
     const manualNote = manualRows ? ` · ${manualRows} row(s) use a manual price from the CSV` : '';
     $('statusLine').textContent = (issues ? `${issues} row(s) need checking - totals exclude unmatched rows` : 'All rows priced') + manualNote;
     $('statusLine').style.color = issues ? 'var(--bad)' : 'var(--ok)';
@@ -282,6 +299,7 @@
       const h = tb.insertRow(); h.className = 'env';
       const c1 = h.insertCell(); c1.colSpan = 7; c1.textContent = e;
       const c2 = h.insertCell(); c2.className = 'num'; c2.textContent = fmt(tot(results.filter((r) => r.Environment === e)), cur);
+      const c3 = h.insertCell(); c3.className = 'num'; c3.textContent = fmt(totNet(results.filter((r) => r.Environment === e)), cur);
       results.filter((r) => r.Environment === e).forEach((r) => {
         const tr = tb.insertRow();
         const cell = (t, cls) => { const td = tr.insertCell(); if (cls) td.className = cls; td.textContent = t; return td; };
@@ -292,6 +310,7 @@
         if (r.ProductName) { const s = document.createElement('div'); s.className = 'meter'; s.textContent = `${r.ProductName} · ${r.SkuName} · ${r.Region || 'global'}`; mt.appendChild(s); }
         cell(r.UnitOfMeasure); cell(r.UnitPrice == null ? '' : num(r.UnitPrice, 5), 'num');
         cell(num(r.BillableUnits, 2), 'num'); cell(fmt(r.Monthly, cur), 'num');
+        const nt = cell(fmt(netOf(r), cur), 'num'); if (r.DiscountEligible !== 'Yes') nt.title = 'Not discount-eligible';
       });
     });
     $('results').classList.remove('hidden');
@@ -301,26 +320,40 @@
   $('export').addEventListener('click', () => {
     const wb = XLSX.utils.book_new();
     const cols = ['Card', 'Environment', 'Description', 'Status', 'ServiceName', 'Region', 'ProductName', 'SkuName', 'MeterName', 'MeterId',
-      'PriceType', 'UnitOfMeasure', 'UnitPrice', 'Basis', 'Quantity', 'FreeUnits', 'BillableUnits', 'Monthly', 'Notes'];
-    const est = XLSX.utils.json_to_sheet(results.map((r) => Object.fromEntries(cols.map((k) => [k, r[k]]))), { header: cols });
-    est['!cols'] = cols.map((k) => ({ wch: ['Description', 'ProductName', 'MeterName', 'Notes'].includes(k) ? 34 : k === 'MeterId' ? 38 : 13 }));
+      'PriceType', 'UnitOfMeasure', 'UnitPrice', 'Basis', 'Quantity', 'FreeUnits', 'BillableUnits', 'Monthly', 'Notes',
+      'DiscountEligible', 'NetMonthly', 'Review'];
+    const disc = discountRate();
+    const est = XLSX.utils.json_to_sheet(results.map((r) => Object.fromEntries(cols.map((k) => [k, k === 'NetMonthly' ? null : r[k]]))), { header: cols });
+    // Net = list x (1 - discount) for eligible rows; discount % lives in Summary!H1 so it can be changed in Excel
+    results.forEach((r, i) => {
+      const row = i + 2;
+      est[`U${row}`] = { t: 'n', f: `IF(R${row}="","",R${row}*(1-IF(T${row}="Yes",Summary!$H$1,0)))`, v: netOf(r) ?? 0, z: '#,##0.00' };
+    });
+    est['!cols'] = cols.map((k) => ({ wch: ['Description', 'ProductName', 'MeterName', 'Notes', 'Review'].includes(k) ? 34 : k === 'MeterId' ? 38 : 13 }));
     est['!autofilter'] = { ref: est['!ref'] };
     XLSX.utils.book_append_sheet(wb, est, 'Estimate');
 
     const n = results.length + 1, envs = [...new Set(results.map((r) => r.Environment))];
-    const aoa = [[`Monthly (${meta.currency})`, 'Monthly', 'Annual']];
-    envs.forEach((e) => aoa.push([e, null, null]));
+    const aoa = [[`Monthly (${meta.currency})`, 'Monthly (list)', 'Annual (list)', 'Net monthly', 'Net annual', 'Saving / year', '', 'Discount % (PAYG)']];
+    envs.forEach((e) => aoa.push([e]));
     const sum = XLSX.utils.aoa_to_sheet(aoa);
+    sum['H1'] = { t: 'n', v: disc, z: '0.0%' };
+    const money = (f, v) => ({ t: 'n', f, v, z: '#,##0.00' });
     envs.forEach((e, i) => {
-      const row = i + 2, v = results.filter((r) => r.Environment === e).reduce((s, r) => s + (r.Monthly || 0), 0);
-      sum[`B${row}`] = { t: 'n', f: `SUMIFS(Estimate!$R$2:$R$${n},Estimate!$B$2:$B$${n},A${row})`, v, z: '#,##0.00' };
-      sum[`C${row}`] = { t: 'n', f: `B${row}*12`, v: v * 12, z: '#,##0.00' };
+      const row = i + 2, list = results.filter((r) => r.Environment === e);
+      const v = list.reduce((s, r) => s + (r.Monthly || 0), 0), nv = list.reduce((s, r) => s + (netOf(r) || 0), 0);
+      sum[`B${row}`] = money(`SUMIFS(Estimate!$R$2:$R$${n},Estimate!$B$2:$B$${n},A${row})`, v);
+      sum[`C${row}`] = money(`B${row}*12`, v * 12);
+      sum[`D${row}`] = money(`SUMIFS(Estimate!$U$2:$U$${n},Estimate!$B$2:$B$${n},A${row})`, nv);
+      sum[`E${row}`] = money(`D${row}*12`, nv * 12);
+      sum[`F${row}`] = money(`C${row}-E${row}`, (v - nv) * 12);
     });
-    const tr = envs.length + 2, g = results.reduce((s, r) => s + (r.Monthly || 0), 0);
+    const tr = envs.length + 2, g = results.reduce((s, r) => s + (r.Monthly || 0), 0), gn = results.reduce((s, r) => s + (netOf(r) || 0), 0);
     sum[`A${tr}`] = { t: 's', v: 'Total' };
-    sum[`B${tr}`] = { t: 'n', f: `SUM(B2:B${tr - 1})`, v: g, z: '#,##0.00' };
-    sum[`C${tr}`] = { t: 'n', f: `B${tr}*12`, v: g * 12, z: '#,##0.00' };
-    sum['!ref'] = `A1:C${tr}`; sum['!cols'] = [{ wch: 28 }, { wch: 14 }, { wch: 14 }];
+    sum[`B${tr}`] = money(`SUM(B2:B${tr - 1})`, g); sum[`C${tr}`] = money(`B${tr}*12`, g * 12);
+    sum[`D${tr}`] = money(`SUM(D2:D${tr - 1})`, gn); sum[`E${tr}`] = money(`D${tr}*12`, gn * 12);
+    sum[`F${tr}`] = money(`C${tr}-E${tr}`, (g - gn) * 12);
+    sum['!ref'] = `A1:H${tr}`; sum['!cols'] = [{ wch: 28 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 3 }, { wch: 18 }];
     XLSX.utils.book_append_sheet(wb, sum, 'Summary');
 
     const about = XLSX.utils.aoa_to_sheet([
@@ -330,13 +363,16 @@
       ['Price basis', 'Retail list prices without discount. Microsoft prices Azure in USD; other currencies are a reference.'],
       ['Not included', 'EA, MCA or CSP discounts, VAT, support plans, and any meter marked NO MATCH (excluded from totals).'],
       ['Rows needing review', results.filter((r) => r.Status !== 'OK' && r.Status !== 'MANUAL PRICE').length],
-      ['Rows on manual prices', results.filter((r) => r.Status === 'MANUAL PRICE').length + ' (not from the API; see Notes)']
+      ['Rows on manual prices', results.filter((r) => r.Status === 'MANUAL PRICE').length + ' (not from the API; see Notes)'],
+      ['Discount', disc ? `${+(disc * 100).toFixed(2)}% off retail list on rows marked DiscountEligible = Yes (PAYG by default). Change it in Summary!H1.` : 'None applied'],
+      ['Discount source', 'Entered by the user of this app. Not a Microsoft-published price.']
     ]);
     about['!cols'] = [{ wch: 22 }, { wch: 100 }];
     XLSX.utils.book_append_sheet(wb, about, 'About');
     XLSX.writeFile(wb, `Azure-price-estimate-${new Date().toISOString().slice(0, 10)}.xlsx`);
   });
 
+  $('discount').addEventListener('input', () => { if (results.length) render(); });
   $('run').addEventListener('click', () => priceAll().catch((e) => { log('Failed: ' + e.message); $('run').disabled = false; }));
 })();
 </script>
