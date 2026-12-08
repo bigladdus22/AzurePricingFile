@@ -126,16 +126,51 @@
   const val = (r, k) => String(r[k] ?? '').trim();
 
   // ---------- file loading ----------
+  const COLUMNS = ['Card', 'Environment', 'Description', 'ServiceName', 'Region', 'LocationLike', 'ProductLike', 'SkuLike',
+    'MeterLike', 'PriceType', 'Term', 'Basis', 'Quantity', 'FreeUnits', 'MeterId', 'Notes'];
+  const REQUIRED = ['Card', 'Environment', 'Description', 'ServiceName', 'Basis', 'Quantity'];
+  const norm = (s) => String(s ?? '').replace(/^﻿/, '').replace(/\s+/g, '').toLowerCase();
+  const CANON = Object.fromEntries(COLUMNS.map((c) => [norm(c), c]));
+
+  // Look through every sheet and the first 15 rows for the header row, so title rows,
+  // a byte-order mark, odd spacing or header case don't break the upload.
+  const findTable = (wb) => {
+    let firstSeen = null;
+    for (const name of wb.SheetNames) {
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false });
+      for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+        const hdr = aoa[i].map(norm);
+        if (!firstSeen && hdr.some(Boolean)) firstSeen = { name, cells: aoa[i].filter((c) => String(c).trim()) };
+        if (REQUIRED.every((k) => hdr.includes(norm(k)))) return { name, i, aoa };
+      }
+    }
+    return { firstSeen };
+  };
+
   const loadFile = async (file) => {
-    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-    const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
-    rows = data.filter((r) => val(r, 'Card'));
-    const required = ['Card', 'Environment', 'Description', 'ServiceName', 'Basis', 'Quantity'];
-    const missing = required.filter((k) => !(k in (data[0] || {})));
-    $('log').textContent = '';
-    if (missing.length) { log('Missing column(s): ' + missing.join(', ') + '. Use the template layout.'); $('run').disabled = true; return; }
+    $('log').textContent = ''; $('run').disabled = true; rows = [];
+    const buf = await file.arrayBuffer();
+    const text = new TextDecoder().decode(buf.slice(0, 4096));
+    if (/^\s*(<!doctype|<html)/i.test(text)) {
+      log('This file is a web page, not a CSV. Download the template again while signed in, or use tools/components-template.csv from the repo.');
+      return;
+    }
+    let t = findTable(XLSX.read(buf, { type: 'array' }));
+    // Excel in some locales saves CSV with semicolons; retry with that separator
+    if (!t.aoa && /\.csv$/i.test(file.name) && text.split(/\r?\n/)[0].includes(';')) {
+      t = findTable(XLSX.read(new TextDecoder().decode(buf), { type: 'string', FS: ';' }));
+    }
+    if (!t.aoa) {
+      const seen = t.firstSeen ? `First row found on sheet "${t.firstSeen.name}": ${t.firstSeen.cells.slice(0, 8).join(' | ')}` : 'The file looks empty.';
+      log('Could not find the template columns (' + REQUIRED.join(', ') + ').\n' + seen + '\nUse the components template layout.');
+      return;
+    }
+    const header = t.aoa[t.i].map((h) => CANON[norm(h)] || String(h).trim());
+    rows = t.aoa.slice(t.i + 1)
+      .map((r) => Object.fromEntries(header.map((h, j) => [h, r[j] ?? ''])))
+      .filter((r) => val(r, 'Card'));
     $('fileName').textContent = `${file.name} - ${rows.length} rows`;
-    log(`Loaded ${rows.length} component rows.`);
+    log(`Loaded ${rows.length} component rows from sheet "${t.name}"${t.i ? ` (headers on row ${t.i + 1})` : ''}.`);
     $('run').disabled = rows.length === 0;
   };
   const drop = $('drop');
